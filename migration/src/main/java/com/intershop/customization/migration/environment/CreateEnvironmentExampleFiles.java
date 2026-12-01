@@ -104,11 +104,13 @@ public class CreateEnvironmentExampleFiles implements MigrationPreparer
 
         try
         {
+            Path lastFoundPathToReplicationXml = null;
+
             List<Path> files = FileUtils.listTopLevelFiles(resource, null, null);
             for (Path path : files)
             {
                 File dirOrFileInICMProjectRoot = path.toFile();
-                
+
                 String name = dirOrFileInICMProjectRoot.getName();
 
                 // dirOrFileInICMProjectRoot is a cartridge if:
@@ -129,39 +131,51 @@ public class CreateEnvironmentExampleFiles implements MigrationPreparer
 
                     // Check if there is a replication.xml or replication-clusters.xml file in the cartridge
                     // pathToReplicationFiles := <cartridge-directory>/src/main/resources/resources/{cartridgeName}/replication/
+                    // In ICM 11+ every cartridge could have a replication.xml (as is the case in standard ICM and could be used for environment-specific replication),
+                    //     but replication-clusters.xml should exist only once (used only for local DEV system)
                     Path pathToReplicationFiles = path.resolve("src")
                                                       .resolve("main")
                                                       .resolve("resources")
                                                       .resolve("resources")
                                                       .resolve(name)
                                                       .resolve("replication");
-                    Path pathToReplicationXml = pathToReplicationFiles.resolve(REPLICATION_XML);
-                    if (pathToReplicationXml.toFile().exists())
-                    {
-                        if (this.replicationXmlCartridge == null)
-                        {
-                            this.replicationXmlCartridge = name;
-                            LOGGER.info("{} found in cartridge '{}'.", REPLICATION_XML, name);
-                        }
-                        else
-                        {
-                            LOGGER.info("{} found in cartridge '{}', but was already found in cartridge '{}'.", REPLICATION_XML, name, this.replicationXmlCartridge);
-                            context.recordSkipped(resourceName, MigrationContext.OperationType.CREATE, pathToReplicationXml, null, REPLICATION_XML + " found in cartridge '" + name + "', but was already found in cartridge '" + this.replicationXmlCartridge + "'.");
-                        }
-                    }
-
                     Path pathToReplicationClustersXml = pathToReplicationFiles.resolve(REPLICATION_CLUSTERS_XML);
                     if (pathToReplicationClustersXml.toFile().exists())
                     {
                         if (this.replicationClustersXmlCartridge == null)
                         {
                             this.replicationClustersXmlCartridge = name;
-                            LOGGER.info("{} found in cartridge '{}'.", REPLICATION_CLUSTERS_XML, name);
+                            LOGGER.info("Found {} in cartridge '{}'.", REPLICATION_CLUSTERS_XML, name);
                         }
                         else
                         {
-                            LOGGER.warn("{} found in cartridge '{}', but was already found in cartridge '{}'.", REPLICATION_CLUSTERS_XML, name, this.replicationClustersXmlCartridge);
-                            context.recordWarning(resourceName, MigrationContext.OperationType.CREATE, pathToReplicationClustersXml, null, REPLICATION_CLUSTERS_XML + " found in cartridge '" + name + "', but was already found in cartridge '" + this.replicationClustersXmlCartridge + "'.");
+                            LOGGER.warn("Found {} in cartridge '{}', but ignoring it as it has already been found in cartridge '{}'.", REPLICATION_CLUSTERS_XML, name, this.replicationClustersXmlCartridge);
+                            context.recordWarning(resourceName, MigrationContext.OperationType.CREATE, pathToReplicationClustersXml, null, "Found " + REPLICATION_CLUSTERS_XML + " in cartridge '" + name + "', but ignoring it as it has already been found in cartridge '" + this.replicationClustersXmlCartridge + "'.");
+                        }
+                    }
+
+                    Path pathToReplicationXml = pathToReplicationFiles.resolve(REPLICATION_XML);
+                    if (pathToReplicationXml.toFile().exists())
+                    {
+                        if (this.replicationXmlCartridge == null)
+                        {
+                            this.replicationXmlCartridge = name;
+                            lastFoundPathToReplicationXml = pathToReplicationXml;
+                            LOGGER.info("Found {} in cartridge '{}'.", REPLICATION_XML, name);
+                        }
+                        else if (name.equals(this.replicationClustersXmlCartridge))
+                        {
+							// REPLICATION_XML was already found in other cartridge (this.replicationXmlCartridge), but was also found in current cartridge,
+							// and because REPLICATION_CLUSTERS_XML was found in current cartridge too, we select the current cartridge for both, this.replicationClustersXmlCartridge and this.replicationXmlCartridge
+                            LOGGER.info("Found {} in cartridge '{}', but was also found in cartridge '{}'. Selecting '{}' because it contains both, '{}' and '{}'.", REPLICATION_XML, name, this.replicationXmlCartridge, name, REPLICATION_XML, REPLICATION_CLUSTERS_XML);
+                            context.recordSkipped(resourceName, MigrationContext.OperationType.CREATE, lastFoundPathToReplicationXml, null, "Found " + REPLICATION_XML + " in cartridge '" + name + "', but was also found in cartridge '" + this.replicationXmlCartridge + "'. Selecting '" + name + "' because it contains both, " + REPLICATION_XML + " and " + REPLICATION_CLUSTERS_XML + ".");
+                            this.replicationXmlCartridge = name;
+                            lastFoundPathToReplicationXml = pathToReplicationXml;
+                        }
+                        else
+                        {
+                            LOGGER.info("Found {} in cartridge '{}', but ignoring it as it has already been found in cartridge '{}'.", REPLICATION_XML, name, this.replicationXmlCartridge);
+                            context.recordSkipped(resourceName, MigrationContext.OperationType.CREATE, pathToReplicationXml, null, "Found " + REPLICATION_XML + " in cartridge '" + name + "', but ignoring it as it has already been found in cartridge '" + this.replicationXmlCartridge + "'.");
                         }
                     }
                 }
@@ -280,7 +294,7 @@ public class CreateEnvironmentExampleFiles implements MigrationPreparer
      * </ul>
      * If the value is enclosed in quotes, the quotes are stripped.
      * If the value is empty, an INFO log is written.
-     * 
+     *
      * @TODO: Rework method to support more formats.
      *
      * @param propertiesOrKTSFile The file containing the key-value pairs, usually a properties, KTS or Groovy/Gradle file.
@@ -470,7 +484,7 @@ public class CreateEnvironmentExampleFiles implements MigrationPreparer
 
                 resultingFileContent.append(line).append(LINE_SEP);
             }
-    
+
             String resultingFileContentString = resultingFileContent.toString();
             FileUtils.writeString(exampleFile, resultingFileContentString);
             LOGGER.info("Content of file '{}' successfully written.", exampleFile.toAbsolutePath().toString());
@@ -515,7 +529,7 @@ public class CreateEnvironmentExampleFiles implements MigrationPreparer
                     resultingFileContent.append(line).append(LINE_SEP);
                 }
             }
-    
+
             String resultingFileContentString = resultingFileContent.toString();
             FileUtils.writeString(cleanFile, resultingFileContentString);
             LOGGER.info("Content of file '{}' successfully written.", cleanFile.toAbsolutePath().toString());
