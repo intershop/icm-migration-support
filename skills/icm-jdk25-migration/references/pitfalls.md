@@ -15,8 +15,27 @@ Match the message, then read the cause - several look alike but have opposite fi
 | `WARNING: sun.misc.Unsafe::staticFieldBase ... terminally deprecated` | startup log | Guice bytecode generation | R7 |
 | `[Guice/AopDisabled]` | injector creation | `bindInterceptor` with bytecode generation disabled | R7 |
 | `Use of the extension element 'redirect' is not allowed` | `ishUnitTestReport` | old `ant-junit` in icm-docker-plugin, XSLT extensions off since JDK 24 | R10 |
+| `dbPrepare` makes no progress and never ends; earlier in the log a Guice `CreationException` | `dbPrepare` | the injector failed and a non-daemon log flush thread keeps the JVM alive; the real cause is the `CreationException` | read the exception, not the hang - see "Dangling component references" |
+| `ClassNotFoundException: tests.embedded....Suite...`, `0 tests successful` | `<cartridge>ISHUnitTest` | `ishUnitTests { register(...) { testSuite.set(...) } }` names a suite class that was deleted | remove the registration (or restore the suite) |
 | `Cannot find a Java installation ... languageVersion=25` | Gradle, CI | `installations.fromEnv` still lists `JAVA_HOME_21_X64` | SKILL step 3 |
 | assertion `java.version ... startsWith("25")` fails in `buildSrc` | Gradle, local | daemon runs on JDK 21 | see "Local environment" |
+
+## Dangling component references
+
+Moving a customization to JDK 25 usually also means building against the next ICM major, which removed
+APIs. A `fulfill` in an `instances.component` that names a removed instance fails only at injector
+creation - compile and unit tests stay green. Example from `icm-as-iom-connector` (ICM 15 removed the v0
+order REST API):
+
+```xml
+<!-- before: v0 instance no longer exists -->
+<fulfill requirement="subResource" of="intershop.WebShop.RESTAPI.OrderResource" with="intershop.WebShop.RESTAPI.OrderDocumentsResource"/>
+<!-- after: v0 OrderResource extended the v1 one, same URL /orders/{id}/... -->
+<fulfill requirement="subResource" of="intershop.WebShop.RESTAPI.order.v1.OrderItemResource" with="intershop.WebShop.RESTAPI.OrderDocumentsResource"/>
+```
+
+Check every `of=` / `with=` instance name against the instances of the new ICM version before running
+`dbPrepare`.
 
 ## Bytecode tools
 
@@ -62,6 +81,21 @@ gradlew -Dorg.gradle.java.home=/path/to/jdk-25 <tasks>
 another branch had prepared failed with `OCAException: Object is not valid` in the first preparer and
 hundreds of follow-up failures. On a fresh database it passed completely. Recreate the database
 container before judging a `dbPrepare` failure.
+
+**A second MSSQL container next to an existing one.** `startMSSQL` of another project fails with
+`port 1433 already allocated` or the container exits right after start. Give it its own config dir
+(`-DconfigDir=...`) with a different host port **and** a separate `data.folder.path` - two SQL Server
+instances cannot share the data files. With icm-docker-plugin 7.2.1 the key names are misleading:
+
+```properties
+intershop.db.mssql.port = 14331                  # published host port
+intershop.db.container.mssql.hostport = 1433     # port inside the container
+data.folder.path = /path/to/separate/dbdata
+```
+
+The appserver container reaches the database by container name, so the JDBC URL stays
+`jdbc:sqlserver://<project>-mssql:1433;...`. Make the ISH unit output dir (`build/ishunitrunner`)
+writable for the container user, or the runner fails with `AccessDeniedException`.
 
 **Duplicate cartridge jars.** Builds without `localVersion=true` can leave two jars of each cartridge in
 `build/libs` (`<name>-<version>.jar` and `<name>-local-<version>.jar`); `dbPrepare` then warns
