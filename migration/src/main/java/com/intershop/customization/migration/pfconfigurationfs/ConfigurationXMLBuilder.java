@@ -1,11 +1,9 @@
 package com.intershop.customization.migration.pfconfigurationfs;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -25,26 +23,23 @@ public class ConfigurationXMLBuilder {
 
     // keep the file names already added to the XML
     private Set  <String> domainResources = new HashSet<>();
-    private Set  <String> commondResources = new HashSet<>();
 
-    // vonfigure the mappings to config XML values - see the tati blok
     private static final String FINDER_DOMAIN_RESOURCE      = "domain-resource";
+    private static final String FINDER_CLUSTER_RESOURCE     = "resource";
 
     private static final String SCOPE_DOMAIN                = "domain";
+    private static final String SCOPE_CLUSTER               = "cluster,server,domain";
 
     private static final String PLACEHOLDER_ENVIRONMENT     ="${environment}";
-    // LinkedHashMap to keep the order of replacements - e.g. the issue with (pre)production
-    private static final Map<String, String> environments   = new LinkedHashMap<>();
+    private static final String PLACEHOLDER_ENVIRONMENT_TYPE="${environment.type}";
+    // LinkedHashSet to keep the order of replacements - e.g. the issue with (pre)production
+    private static final Set<String> environments           = new LinkedHashSet<>();
 
     private static final String PLACEHOLDER_STAGING_SYSTEM_TYPE ="${staging.system.type}";
-    private static final Map<String, String> systemTypes        = new HashMap<>();
+    private static final Set<String> systemTypes            = new LinkedHashSet<>();
 
-    private String lastDopmainName ="";
+    private String lastDomainName = null;
     private int resourceCfgEntryCounter = 0;
-
-    private static final int MIN_PRIORITY = 60;
-    int priority = MIN_PRIORITY;
-    int priorityEMptyDOmain = MIN_PRIORITY;
 
     // vonfigure the mappings to config XML values
      {
@@ -56,22 +51,22 @@ public class ConfigurationXMLBuilder {
         footerLines.add("</configuration-setup>");
         
         // environment types
-        environments.put("development",      PLACEHOLDER_ENVIRONMENT);
-        environments.put("integration",      PLACEHOLDER_ENVIRONMENT);
-        environments.put("preproduction",    PLACEHOLDER_ENVIRONMENT);
-        environments.put("production",       PLACEHOLDER_ENVIRONMENT);
+        environments.add("development");
+        environments.add("integration");
+        environments.add("preproduction");
+        environments.add("production");
         // environments
-        environments.put("test",             PLACEHOLDER_ENVIRONMENT);
-        environments.put("testa",            PLACEHOLDER_ENVIRONMENT);
-        environments.put("testb",            PLACEHOLDER_ENVIRONMENT);
-        environments.put("acceptance",       PLACEHOLDER_ENVIRONMENT);
-        environments.put("acceptancea",      PLACEHOLDER_ENVIRONMENT);
-        environments.put("acceptanceb",      PLACEHOLDER_ENVIRONMENT);
+        environments.add("test");
+        environments.add("testa");
+        environments.add("testb");
+        environments.add("acceptance");
+        environments.add("acceptancea");
+        environments.add("acceptanceb");
 
         // staging system types
-        systemTypes.put("none",     PLACEHOLDER_STAGING_SYSTEM_TYPE);
-        systemTypes.put("editing",  PLACEHOLDER_STAGING_SYSTEM_TYPE);
-        systemTypes.put("live",     PLACEHOLDER_STAGING_SYSTEM_TYPE);
+        systemTypes.add("none");
+        systemTypes.add("editing");
+        systemTypes.add("live");
     
     }
 
@@ -87,6 +82,7 @@ public class ConfigurationXMLBuilder {
         commonLines.clear();
         this.cartridgeName = cartridgeName;
     }
+
     /** gather the data and add a line to the list of configuration xml entries
      * 
      * @param configType - the type of the configuration (e.g. application, transport, etc.)
@@ -97,7 +93,7 @@ public class ConfigurationXMLBuilder {
     public boolean addLine(String configType, String domainName, String cfgFileName) 
     {
         // if set and scope is "domai", add a domain name
-        String xmlDomainName = "";
+        String xmlDomainName = null;
         if (domainName != null && !domainName.isEmpty() )
         {
             // add a domain if the configuration type requires one
@@ -106,6 +102,14 @@ public class ConfigurationXMLBuilder {
         else{
             return false;
         }
+
+        boolean containsPlaceholderEnvironment = false;
+        boolean containsPlaceholderStagingSystem = false;
+
+        // Used (only) in case placeholder for "environment" or "environment.type" is used, otherwise null.
+        // While cfgFileName contains placeholder for "environment",
+        // cfgFileName2 contains placeholder for "environment.type".
+        String cfgFileName2 = null;
 
         // resource file name relative to the cartridge name
         cfgFileName = cfgFileName.replace("\\", "/")
@@ -117,36 +121,49 @@ public class ConfigurationXMLBuilder {
         if (lastSlash >= 0 && dot >= 0 && dot > lastSlash)
         {
             String fileName = cfgFileName.substring(lastSlash + 1, dot);  // pure file name without path and extension
-            StringBuilder cfgFileNameWithPlaceholders = new StringBuilder();
-            cfgFileNameWithPlaceholders.append(cfgFileName.substring(0, lastSlash + 1));  // add the path up to the last slash before the file name
+            StringBuilder cfgFileNameWithPlaceholdersEnvironment = new StringBuilder();
+            StringBuilder cfgFileNameWithPlaceholdersEnvironmentType = new StringBuilder();
+            cfgFileNameWithPlaceholdersEnvironment.append(cfgFileName.substring(0, lastSlash + 1));  // add the path up to the last slash before the file name
+            cfgFileNameWithPlaceholdersEnvironmentType.append(cfgFileName.substring(0, lastSlash + 1));  // add the path up to the last slash before the file name
             // split filename at "_", "-" and "." and keep the separators in the resulting array
             String[] splitFileName = fileName.split("((?=_|\\-|\\.)|(?<=_|\\-|\\.))");
             for(String part: splitFileName)
             {
-                for(Map.Entry<String, String> env: environments.entrySet())
+                String part2 = part;
+
+                for(String env: environments)
                 {
-                    if (part.equals(env.getKey()))
+                    if (part.equals(env))
                     {
-                        part = env.getValue();
+                        part  = PLACEHOLDER_ENVIRONMENT;
+                        part2 = PLACEHOLDER_ENVIRONMENT_TYPE;
+                        containsPlaceholderEnvironment = true;
                     }
                 }
                 
-                for(Map.Entry<String, String> sys: systemTypes.entrySet())
+                for(String sys: systemTypes)
                 {
-                    if (part.equals(sys.getKey()))
+                    if (part.equals(sys))
                     {
-                        part = sys.getValue();
+                        part  = PLACEHOLDER_STAGING_SYSTEM_TYPE;
+                        part2 = part;
+                        containsPlaceholderStagingSystem = true;
                     }
                 }
                 
-                cfgFileNameWithPlaceholders.append(part);
+                cfgFileNameWithPlaceholdersEnvironment.append(part);
+                cfgFileNameWithPlaceholdersEnvironmentType.append(part2);
             }
 
-            fileName = cfgFileNameWithPlaceholders.toString();
+            cfgFileNameWithPlaceholdersEnvironment.append(cfgFileName.substring(dot));  // add the extension incl. the dot
+            cfgFileNameWithPlaceholdersEnvironmentType.append(cfgFileName.substring(dot));  // add the extension incl. the dot
 
-            cfgFileNameWithPlaceholders.append(cfgFileName.substring(dot));  // add the extension incl. the dot
-
-            cfgFileName = cfgFileNameWithPlaceholders.toString();
+            cfgFileName = cfgFileNameWithPlaceholdersEnvironment.toString();
+            cfgFileName2 = cfgFileNameWithPlaceholdersEnvironmentType.toString();
+            if (cfgFileName.equals(cfgFileName2))
+            {
+                cfgFileName2 = null;
+            }
         }
         else
         {
@@ -154,19 +171,16 @@ public class ConfigurationXMLBuilder {
         }
 
         // count up priority by domain starting with 60 for each of them
-         if (!xmlDomainName.equals(lastDopmainName))
+        if ((xmlDomainName == null && lastDomainName != null) || !xmlDomainName.equals(lastDomainName))
         {
             lines.add("\t\t<!--- domain " + xmlDomainName + " -->");
             domainResources = new HashSet<>();
-            priority = MIN_PRIORITY;
         }        
 
         if(!domainResources.contains(cfgFileName))
         {   
-            priority = calcPriority(cfgFileName, priority);
+            int priority = calcPriority(xmlDomainName, containsPlaceholderEnvironment, /* containsPlaceholderEnvironmentType */ false, containsPlaceholderStagingSystem);
             lines.add(generateLine(
-                FINDER_DOMAIN_RESOURCE,
-                SCOPE_DOMAIN, 
                 xmlDomainName, 
                 cfgFileName, 
                 priority,
@@ -177,39 +191,52 @@ public class ConfigurationXMLBuilder {
             domainResources.add(cfgFileName);
         }
 
-        lastDopmainName = xmlDomainName;
+        if(cfgFileName2 != null && !domainResources.contains(cfgFileName2))
+        {   
+            int priority = calcPriority(xmlDomainName, /* containsPlaceholderEnvironment */ false, /* containsPlaceholderEnvironmentType */ true, containsPlaceholderStagingSystem);
+            lines.add(generateLine(
+                xmlDomainName, 
+                cfgFileName2, 
+                priority,
+                this.cartridgeName, 
+                false));
+            // to ensure the file name is unique in the domain
+            // (using variables they can get multiple)
+            domainResources.add(cfgFileName2);
+        }
+
+        lastDomainName = xmlDomainName;
         return true;
     }
 
     /**
-     * returna the increased priority
-     * considering the predefind values for 
-     * <ul>
-     *   <li>${environment}_*.properties: priority="62"</li>
-     *   <li>${environment}_${staging.system.type}_*.properties" priority="64"</li>
-     *   <li>increasinv value otherwise</li>
-     * </ul>
+     * Returns the priority.
+     * See configuration.xml: <set finder="..." scope="..." resourceName="..." priority="{priority}" />
+     * Custom (project):  "61"-"79": for regular custom properties
+     * Custom (project):       "61": for cluster configuration
+     * Custom (project):       "62": for cluster configuration, environment-type-specific
+     * Custom (project):       "63": for cluster configuration, environment-specific
+     * Custom (project):       "64": for cluster configuration, environment-type-specific and staging-system-type-specific
+     * Custom (project):       "65": for cluster configuration, environment-specific and staging-system-type-specific
+     * Custom (project):       "71": for domain-specifc configuration
+     * Custom (project):       "72": for domain-specifc configuration, environment-type-specific
+     * Custom (project):       "73": for domain-specifc configuration, environment-specific
+     * Custom (project):       "74": for domain-specifc configuration, environment-type-specific and staging-system-type-specific
+     * Custom (project):       "75": for domain-specifc configuration, environment-specific and staging-system-type-specific -->
      * 
-     * @param fileName propery file name to be checked
-     * @param givenpriority the current domain's or oman independent priority
+     * @param xmlDomainName  the domain name for the configuration if given or null if configuration is not domain-specific (cluster wide configuration)
+     * @param containsPlaceholderEnvironment  configuration contains a placeholder for "environment" or "environment.type"
+     * @param containsPlaceholderStagingSystem  configuration contains a placeholder for "staging.system.type"
      * @return the increades priority vallue considering the system type values
      */
-    private int calcPriority(String fileName, int givenpriority)
+    private int calcPriority(String xmlDomainName, boolean containsPlaceholderEnvironment, boolean containsPlaceholderEnvironmentType, boolean containsPlaceholderStagingSystem)
     {
-        int priority = givenpriority +1;
+        int priority = xmlDomainName == null ? 61 : 71;
 
-        // ommit pre-defined values
-        if((62 == priority) || (64 == priority)) priority++;
+        if (containsPlaceholderEnvironment) priority += 2;
+        else if (containsPlaceholderEnvironmentType) priority++;
 
-        // set pre-defined vales
-        if(fileName.contains("staging.system.type"))
-        {
-            priority = 64;
-        }
-        else if(fileName.contains("environment"))
-        {
-            priority = 62;
-        }
+        if (containsPlaceholderStagingSystem) priority += 2;
 
         return priority;
     }
@@ -217,7 +244,7 @@ public class ConfigurationXMLBuilder {
      *
      * @param finder - the filter type for the configuration
      * @param scope - the scope of the configuration
-     * @param xmlDomainName - the domain name for the configuration if given
+     * @param xmlDomainName - the domain name for the configuration if given or null if configuration is not domain-specific (cluster wide configuration)
      * @param fileName - the name of the configuration file
      * @param priority - the priority of the configuration by domain
      * @param cartridgeName - the name of the cartridge
@@ -227,8 +254,6 @@ public class ConfigurationXMLBuilder {
      *  
     */
     private String generateLine(    
-        String finder, 
-        String scope, 
         String xmlDomainName, 
         String fileName, 
         int priority,
@@ -237,16 +262,33 @@ public class ConfigurationXMLBuilder {
     {
         // count xml entries to ensure there are convertes resource files
         resourceCfgEntryCounter++;
-        // combine the xml entry
-        return new StringBuffer( "\t\t<set")
-        .append(" finder=\"").append(finder)
-        .append("\" scope=\"").append(scope)
-        .append("\" domainName=\"" + xmlDomainName)
-        .append("\" resourceName=\"").append(fileName)
-        .append("\" priority=\"").append(priority)
-        .append("\" cartridge=\"").append(cartridgeName)
-        .append("\" required=\"").append(required)
-        .append("\"/>").toString();
+
+        if (xmlDomainName == null)
+        {
+            // combine the xml entry
+            return new StringBuffer( "\t\t<set")
+                .append(" finder=\"").append(FINDER_CLUSTER_RESOURCE)
+                .append("\" scope=\"").append(SCOPE_CLUSTER)
+                .append("\" domainName=\"" + xmlDomainName)
+                .append("\" resourceName=\"").append(fileName)
+                .append("\" priority=\"").append(priority)
+                .append("\" cartridge=\"").append(cartridgeName)
+                .append("\" required=\"").append(required)
+                .append("\"/>").toString();
+        }
+        else
+        {
+            // combine the xml entry
+            return new StringBuffer( "\t\t<set")
+                .append(" finder=\"").append(FINDER_DOMAIN_RESOURCE)
+                .append("\" scope=\"").append(SCOPE_DOMAIN)
+                .append("\" domainName=\"" + xmlDomainName)
+                .append("\" resourceName=\"").append(fileName)
+                .append("\" priority=\"").append(priority)
+                .append("\" cartridge=\"").append(cartridgeName)
+                .append("\" required=\"").append(required)
+                .append("\"/>").toString();
+        }
     }
 
     /**
