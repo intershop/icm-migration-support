@@ -38,7 +38,7 @@ public class ConfigurationXMLBuilder {
     private static final String PLACEHOLDER_STAGING_SYSTEM_TYPE ="${staging.system.type}";
     private static final Set<String> systemTypes            = new LinkedHashSet<>();
 
-    private String lastDomainName = null;
+    private String lastDomainName = "Ensure first domain for first line is different than this and a comment <!-- domain ... --> before the first line is created";
     private int resourceCfgEntryCounter = 0;
 
     // vonfigure the mappings to config XML values
@@ -92,7 +92,7 @@ public class ConfigurationXMLBuilder {
      */
     public boolean addLine(String configType, String domainName, String cfgFileName) 
     {
-        // if set and scope is "domai", add a domain name
+        // the domain name for the configuration if given or null if configuration is not domain-specific (cluster wide configuration)
         String xmlDomainName = null;
         if (domainName != null && !domainName.isEmpty() )
         {
@@ -171,9 +171,18 @@ public class ConfigurationXMLBuilder {
         }
 
         // count up priority by domain starting with 60 for each of them
-        if ((xmlDomainName == null && lastDomainName != null) || !xmlDomainName.equals(lastDomainName))
+        if (xmlDomainName == null && lastDomainName != null
+            || xmlDomainName != null && !xmlDomainName.equals(lastDomainName))
         {
-            lines.add("\t\t<!--- domain " + xmlDomainName + " -->");
+            if (xmlDomainName == null)
+            {
+                lines.add("\t\t<!-- Cluster Configuration -->");
+            }
+            else
+            {
+                lines.add("\t\t<!-- Domain: " + xmlDomainName + " -->");
+            }
+
             domainResources = new HashSet<>();
         }        
 
