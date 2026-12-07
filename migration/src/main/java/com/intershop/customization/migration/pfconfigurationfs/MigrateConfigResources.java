@@ -1,7 +1,6 @@
 package com.intershop.customization.migration.pfconfigurationfs;
 
 import static com.intershop.customization.migration.common.MigrationContext.OperationType.MODIFY;
-import static com.intershop.customization.migration.common.MigrationContext.OperationType.CREATE;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -12,9 +11,6 @@ import org.slf4j.LoggerFactory;
 
 import com.intershop.customization.migration.common.MigrationContext;
 import com.intershop.customization.migration.common.MigrationPreparer;
-import com.intershop.customization.migration.common.MigrationStep;
-import com.intershop.customization.migration.common.MigrationContext.OperationType;
-import com.intershop.customization.migration.utils.FileUtils;
 
 public class MigrateConfigResources implements MigrationPreparer
 {
@@ -36,7 +32,6 @@ public class MigrateConfigResources implements MigrationPreparer
     {
         Path staticFilesFolder = cartridgeDir.resolve("staticfiles");
         Path cartridgeName = cartridgeDir.getName(cartridgeDir.getNameCount() - 1);
-        ConfigurationXMLBuilder configurationXMLBuilder = new ConfigurationXMLBuilder(cartridgeName.getFileName().toString());
         Path sourceMain = cartridgeDir.resolve("src/main");
         String migrationSubject = cartridgeName.getFileName().toString();
 
@@ -86,16 +81,7 @@ public class MigrateConfigResources implements MigrationPreparer
                                      {
                                         Files.delete(source);
 
-                                        String domainName = target.getParent().getFileName().toString();
-                                        if (configurationXMLBuilder.addLine(targetType, domainName, targetName ))
-                                        {
-                                            context.recordSuccess(migrationSubject, MODIFY, source, target);
-                                        }
-                                        else
-                                        {
-                                            context.recordFailure(migrationSubject, MODIFY, source, target,
-                                                "adding line to configuration.xml failed - Could not find domain name ");
-                                        }
+                                        context.recordSuccess(migrationSubject, MODIFY, source, target);
                                      }
                                      else
                                      {
@@ -121,36 +107,6 @@ public class MigrateConfigResources implements MigrationPreparer
                          }
                      });
             }
-            if(configurationXMLBuilder.getGeneratedEntriesCount() > 0)
-            {
-                LOGGER.info("Generating configuration.xml for cartridge {}.", cartridgeName);
-                Path configurationXMLDir = cartridgeDir.resolve(
-                    "src"
-                    +java.io.File.separator+"main"
-                    +java.io.File.separator+"resources"
-                    +java.io.File.separator+"resources")
-                    .resolve(cartridgeName).resolve("config");
-
-                Path configurationXMLFile = configurationXMLDir.resolve("configuration.xml");
-                Path alternateConfigurationXMLFile = configurationXMLDir.resolve("configuration_pfconfigurationfs.xml");
-
-                if(configurationXMLFile.toFile().exists())
-                {
-                    String msg = configurationXMLFile + " already exists, generate " + alternateConfigurationXMLFile + "!";
-                    LOGGER.warn(msg);
-                    context.recordWarning(migrationSubject, OperationType.CREATE, configurationXMLFile, 
-                        configurationXMLFile, msg);
-                    configurationXMLFile = alternateConfigurationXMLFile;
-                }
-                Files.createFile(configurationXMLFile);
-                FileUtils.writeLines(configurationXMLFile, 
-                    configurationXMLBuilder.generateConfigXML());
-            }
-            else
-            {
-                LOGGER.info("No configuration.xml needed for cartridge {}.", cartridgeName);
-            }
-
         }
         catch(IOException e)
         {

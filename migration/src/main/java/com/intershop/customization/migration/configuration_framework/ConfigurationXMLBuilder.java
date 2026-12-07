@@ -1,4 +1,4 @@
-package com.intershop.customization.migration.pfconfigurationfs;
+package com.intershop.customization.migration.configuration_framework;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -47,6 +47,29 @@ public class ConfigurationXMLBuilder {
         headerLines.add("<configuration-setup>");
         headerLines.add("\t<sets>");
     
+        commonLines.add("\t\t<!-- Priorities used by sets: -->");
+        commonLines.add("\t\t<!--   Standard ICM priority=  \"30\": finder=\"service\" scope=\"service\", managed service configurations (ServiceConfigurationPOAttributeValuePO table only), see \"Concept - Configuration\" > \"Service Configurations\" -->");
+        commonLines.add("\t\t<!--   Standard ICM priority=  \"40\": config/cluster/*.properties -->");
+        commonLines.add("\t\t<!--   Standard ICM priority=  \"60\": domain/app/pref/cluster/server-specific properties -->");
+        commonLines.add("\t\t<!--   Custom (project):  \"61\"-\"79\": for regular custom properties -->");
+        commonLines.add("\t\t<!--   Custom (project):       \"61\": for cluster configuration -->");
+        commonLines.add("\t\t<!--   Custom (project):       \"62\": for cluster configuration, environment-type-specific -->");
+        commonLines.add("\t\t<!--   Custom (project):       \"63\": for cluster configuration, environment-specific -->");
+        commonLines.add("\t\t<!--   Custom (project):       \"64\": for cluster configuration, environment-type-specific and staging-system-type-specific -->");
+        commonLines.add("\t\t<!--   Custom (project):       \"65\": for cluster configuration, environment-specific and staging-system-type-specific -->");
+        commonLines.add("\t\t<!--   Custom (project):       \"71\": for domain-specifc configuration -->");
+        commonLines.add("\t\t<!--   Custom (project):       \"72\": for domain-specifc configuration, environment-type-specific -->");
+        commonLines.add("\t\t<!--   Custom (project):       \"73\": for domain-specifc configuration, environment-specific -->");
+        commonLines.add("\t\t<!--   Custom (project):       \"74\": for domain-specifc configuration, environment-type-specific and staging-system-type-specific -->");
+        commonLines.add("\t\t<!--   Custom (project):       \"75\": for domain-specifc configuration, environment-specific and staging-system-type-specific -->");
+        commonLines.add("\t\t<!--   Standard ICM priority=  \"80\": cartridge etest config/cluster/test.properties -->");
+        commonLines.add("\t\t<!--   Custom (project):  \"81\"-\"99\": for custom test properties -->");
+        commonLines.add("\t\t<!--   Standard ICM priority= \"900\": finder=\"keyvault\", see \"Concept - Configuration\", \"Details About the keyvault Finder\" -->");
+        commonLines.add("\t\t<!--   Standard ICM priority=\"1000\": finder=\"system\", system properties (environment variables, JVM options), see \"Concept - Configuration\" > \"Details About the system Finder\" -->");
+        commonLines.add("\t\t<!--   Standard ICM priority=\"1001\": finder=\"transient\", transient configuration values -->");
+        commonLines.add("\t\t<!--   Custom (project):     \"1001\": for custom properties overwriting system environment variables -->");
+        commonLines.add("");
+    
         footerLines.add("\t</sets>");
         footerLines.add("</configuration-setup>");
         
@@ -79,7 +102,6 @@ public class ConfigurationXMLBuilder {
     ConfigurationXMLBuilder(String cartridgeName) {
 
         lines.clear();
-        commonLines.clear();
         this.cartridgeName = cartridgeName;
     }
 
@@ -90,7 +112,7 @@ public class ConfigurationXMLBuilder {
      * @param cfgFileName - the name of the configuration file to be added
      * 
      */
-    public boolean addLine(String configType, String domainName, String cfgFileName) 
+    public void addLine(String domainName, String cfgFileName) 
     {
         // the domain name for the configuration if given or null if configuration is not domain-specific (cluster wide configuration)
         String xmlDomainName = null;
@@ -98,9 +120,6 @@ public class ConfigurationXMLBuilder {
         {
             // add a domain if the configuration type requires one
             xmlDomainName = domainName;
-        }
-        else{
-            return false;
         }
 
         boolean containsPlaceholderEnvironment = false;
@@ -167,7 +186,7 @@ public class ConfigurationXMLBuilder {
         }
         else
         {
-            MigrateConfigResources.LOGGER.warn("Unable to determine file name from path '{}': index of last slash = {}, index of dot = {}", cfgFileName, lastSlash, dot);
+            CreateConfigurationXMLs.LOGGER.warn("Unable to determine file name from path '{}': index of last slash = {}, index of dot = {}", cfgFileName, lastSlash, dot);
         }
 
         // count up priority by domain starting with 60 for each of them
@@ -215,7 +234,6 @@ public class ConfigurationXMLBuilder {
         }
 
         lastDomainName = xmlDomainName;
-        return true;
     }
 
     /**
@@ -278,7 +296,6 @@ public class ConfigurationXMLBuilder {
             return new StringBuffer( "\t\t<set")
                 .append(" finder=\"").append(FINDER_CLUSTER_RESOURCE)
                 .append("\" scope=\"").append(SCOPE_CLUSTER)
-                .append("\" domainName=\"" + xmlDomainName)
                 .append("\" resourceName=\"").append(fileName)
                 .append("\" priority=\"").append(priority)
                 .append("\" cartridge=\"").append(cartridgeName)
