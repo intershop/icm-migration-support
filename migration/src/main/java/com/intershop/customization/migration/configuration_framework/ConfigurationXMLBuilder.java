@@ -132,7 +132,7 @@ public class ConfigurationXMLBuilder {
 
         // resource file name relative to the cartridge name
         cfgFileName = cfgFileName.replace("\\", "/")
-        .replaceFirst( "^.*" + this.cartridgeName+".config", "config");
+        .replaceFirst("^.*?/" + this.cartridgeName + "/config/", "config/");
 
         // set variables or environment and staging system type in the file name
         int lastSlash = cfgFileName.lastIndexOf('/');

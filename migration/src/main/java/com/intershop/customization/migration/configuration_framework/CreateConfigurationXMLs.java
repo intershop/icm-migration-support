@@ -221,7 +221,7 @@ public class CreateConfigurationXMLs implements MigrationPreparer
                 FileUtils.writeLines(usedConfigurationXMLFile,
                     configurationXMLBuilder.generateConfigXML());
 
-                context.recordSuccess(migrationSubject, OperationType.CREATE, null, configurationXMLFile);
+                context.recordSuccess(migrationSubject, OperationType.CREATE, null, usedConfigurationXMLFile);
             }
             else
             {
