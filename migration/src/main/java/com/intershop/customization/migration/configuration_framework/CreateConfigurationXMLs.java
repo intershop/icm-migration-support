@@ -4,6 +4,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 
 import org.slf4j.LoggerFactory;
 
@@ -44,6 +46,10 @@ public class CreateConfigurationXMLs implements MigrationPreparer
 
         try
         {
+            Path configurationXMLFile = cartridgeConfigDir.resolve("configuration.xml");
+            Path alternateConfigurationXMLFile = cartridgeConfigDir.resolve("configuration.tool-generated.xml");
+            Path usedConfigurationXMLFile = configurationXMLFile.toFile().exists() ? alternateConfigurationXMLFile : configurationXMLFile;
+
             //
             // First, check config/cluster for properties files
             //
@@ -60,12 +66,15 @@ public class CreateConfigurationXMLs implements MigrationPreparer
             else
             {
                 LOGGER.debug("Finding properties files in {}.", cartridgeConfigClusterDir);
+
                 Files.walk(cartridgeConfigClusterDir)
                      .filter(Files::isRegularFile)
                      .filter(this::shouldMigrate)
                      .forEach(p -> {
-                            // "**/config/cluster/*.properties"
+                            // "config/cluster/**/*.properties"
                             configurationXMLBuilder.addLine(null, p.toString());
+
+                            context.recordSuccess(migrationSubject, OperationType.CREATE, p, usedConfigurationXMLFile);
                      });
             }
 
@@ -85,31 +94,106 @@ public class CreateConfigurationXMLs implements MigrationPreparer
             else
             {
                 LOGGER.debug("Finding properties files in {}.", cartridgeConfigDomainsDir);
+
                 Files.walk(cartridgeConfigDomainsDir)
                      .filter(Files::isRegularFile)
                      .filter(this::shouldMigrate)
                      .forEach(p -> {
                             String domainName = p.getName(cartridgeConfigDomainsDir.getNameCount()).toString();
-                            LOGGER.trace("CreateConfigurationXMLs, reading domainName '{}' as {}th of path '{}'", domainName, cartridgeConfigDomainsDir.getNameCount(), p.toString());
-                            // "config/domains/{domainName}/*.properties"
-                            String propertiesFileWithPathForConfigurationXML = "config" + File.separator + "domains" + File.separator + p.toString();
-                            configurationXMLBuilder.addLine(domainName, propertiesFileWithPathForConfigurationXML);
+                            LOGGER.trace("Reading domainName '{}' as {}th of path '{}'", domainName, cartridgeConfigDomainsDir.getNameCount(), p.toString());
+                            // "config/domains/{domainName}/**/*.properties"
+                            configurationXMLBuilder.addLine(domainName, p.toString());
+
+                            context.recordSuccess(migrationSubject, OperationType.CREATE, p, usedConfigurationXMLFile);
                      });
             }
 
+            //
+            // Third, check config/apps for properties files
+            //
+            Path cartridgeConfigAppsDir = cartridgeConfigDir.resolve("apps");
+            File cartridgeConfigAppsDirFileObject = cartridgeConfigAppsDir.toFile();
+            if (!cartridgeConfigAppsDirFileObject.exists())
+            {
+                LOGGER.debug("path {} does not exist.", cartridgeConfigAppsDir);
+            }
+            else if (!cartridgeConfigAppsDirFileObject.isDirectory())
+            {
+                LOGGER.warn("path {} is not a directory.", cartridgeConfigAppsDir);
+            }
+            else
+            {
+                LOGGER.debug("Finding properties files in {}.", cartridgeConfigAppsDir);
+
+                Set<String> applicationTypeNames = new HashSet<>();
+
+                Files.walk(cartridgeConfigAppsDir)
+                     .filter(Files::isRegularFile)
+                     .filter(this::shouldMigrate)
+                     .forEach(p -> {
+                            String applicationTypeName = p.getName(cartridgeConfigAppsDir.getNameCount()).toString();
+                            // "config/apps/{applicationTypeName}/**/*.properties"
+                            if(!applicationTypeNames.contains(applicationTypeName))
+                            {
+                                // Only one warning per applicationType
+                                LOGGER.warn("config/apps/{}/*.properties in cartridge {} will not be processed (like all content of config/apps)! See operation log (operations.jsonl) and see 'Concept - Configuration' for application type properties.", applicationTypeName, cartridgeName);
+
+                                applicationTypeNames.add(applicationTypeName);
+                            }
+
+                            // Record each single file that was not processed
+                            context.recordSkipped(migrationSubject, OperationType.CREATE, p, null, "Will not be processed, like all content of config/apps! See 'Concept - Configuration' for application type properties.");
+                     });
+            }
+
+            //
+            // Fourth, check config/*.properties
+            //
+            File cartridgeConfigDirFileObject = cartridgeConfigDir.toFile();
+            if (!cartridgeConfigDirFileObject.exists())
+            {
+                LOGGER.debug("path {} does not exist.", cartridgeConfigDir);
+            }
+            else if (!cartridgeConfigDirFileObject.isDirectory())
+            {
+                LOGGER.warn("path {} is not a directory.", cartridgeConfigDir);
+            }
+            else
+            {
+                LOGGER.debug("Finding properties files located directly in {}.", cartridgeConfigDir);
+
+                Set<String> configPropertiesFileNames = new HashSet<>();
+
+                Files.list(cartridgeConfigDir)
+                     .filter(Files::isRegularFile)
+                     .filter(this::shouldMigrate)
+                     .forEach(p -> {
+                            String configPropertiesFileName = p.getFileName().toString();
+                            // "config/*.properties"
+                            if(configPropertiesFileNames.isEmpty())
+                            {
+                                // Only one warning for properties files located directly in config directory
+                                LOGGER.warn("Properties files located directly in config directory of cartridge {} will not be processed! See operation log (operations.jsonl) and see 'Concept - Configuration' for cartridge configuration finder and application type properties.", cartridgeName);
+
+                                configPropertiesFileNames.add(configPropertiesFileName);
+                            }
+
+                            // Record each single file that was not processed
+                            context.recordSkipped(migrationSubject, OperationType.CREATE, p, null, "Will not be processed, like all properties files located directly in config directory! See 'Concept - Configuration' for cartridge configuration finder and application type properties.");
+                     });
+            }
+
+            //
+            // Create configuration.xml (or configuration.tool-generated.xml) from all collected properties files in config/cluster and config/domains
+            //
             if(configurationXMLBuilder.getGeneratedEntriesCount() > 0)
             {
-                Path configurationXMLFile = cartridgeConfigDir.resolve("configuration.xml");
-                Path alternateConfigurationXMLFile = cartridgeConfigDir.resolve("configuration.tool-generated.xml");
-
                 if(configurationXMLFile.toFile().exists())
                 {
                     String msg = "Generating unused " + alternateConfigurationXMLFile.getFileName() + " for cartridge " + cartridgeName + ", because " + configurationXMLFile + " already exists. Please merge " + alternateConfigurationXMLFile.getFileName() + " into " + configurationXMLFile.getFileName() + " manually!";
                     context.recordWarning(migrationSubject, OperationType.CREATE, configurationXMLFile, configurationXMLFile, msg);
 
                     LOGGER.warn(msg);
-
-                    configurationXMLFile = alternateConfigurationXMLFile;
 
                     if(alternateConfigurationXMLFile.toFile().exists())
                     {
@@ -122,15 +206,17 @@ public class CreateConfigurationXMLs implements MigrationPreparer
                 else
                 {
                     LOGGER.info("Generating configuration.xml for cartridge {}.", cartridgeName);
-                    Files.createFile(configurationXMLFile);
                 }
 
-                FileUtils.writeLines(configurationXMLFile, 
+                FileUtils.writeLines(usedConfigurationXMLFile,
                     configurationXMLBuilder.generateConfigXML());
+
+                context.recordSuccess(migrationSubject, OperationType.CREATE, null, configurationXMLFile);
             }
             else
             {
-                LOGGER.info("No configuration.xml created for cartridge {} because no properties files were found.", cartridgeName);
+                LOGGER.info("No configuration.xml created for cartridge {} because no properties files to be wired were found.", cartridgeName);
+                //context.recordSkipped(migrationSubject, OperationType.CREATE, null, null, msg);  // Do not create a report for a cartridge without any properties files
             }
 
         }
