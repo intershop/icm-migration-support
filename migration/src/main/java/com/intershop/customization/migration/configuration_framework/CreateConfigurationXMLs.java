@@ -254,21 +254,15 @@ public class CreateConfigurationXMLs implements MigrationPreparer
      *      profanitycheck/global_badwords-{locale}.properties
      * @param path containing the file name to be verified
      */
-    private boolean shouldMigrateConfigClusterFile(Path path, Path cartridgeConfigClusterDir,MigrationContext context, String migrationSubject)
+    private boolean shouldMigrateConfigClusterFile(Path path, Path cartridgeConfigClusterDir, MigrationContext context, String migrationSubject)
     {
         boolean shouldMigrate = true;
 
         String fileName = path.getFileName().toString();
-        File firstConfigSubDir = path.getName(cartridgeConfigClusterDir.getNameCount()).toFile();
-        String firstConfigSubDirName = null;
-        if (firstConfigSubDir.isDirectory())
-        {
-            firstConfigSubDirName = firstConfigSubDir.getName();
-        }
+        String firstConfigSubDirName = path.getNameCount() > cartridgeConfigClusterDir.getNameCount() + 1 ? path.getName(cartridgeConfigClusterDir.getNameCount()).toString() : null;
 
         // config/cluster/profanitycheck/*.properties or config/cluster/**/global_badwords-*.properties
-        if (firstConfigSubDirName != null && firstConfigSubDirName.equals("profanitycheck")
-            || fileName.startsWith("global_badwords-"))
+        if ("profanitycheck".equals(firstConfigSubDirName) || fileName.startsWith("global_badwords-"))
         {
             LOGGER.warn("{} seems to be a profanitycheck badwords file. It is not processed automatically anymore in ICM 11+. It needs to be manually moved to the dbinit/data or dbmigrate/data and processed by DBPrepare (ProfanityCheckPreparer) by adding it into a dbinit and/or migration*.properties.", path);
             context.recordSkipped(migrationSubject, OperationType.CREATE, path, null, "Seems to be a profanitycheck badwords file. It needs to be manually moved to the dbinit/data or dbmigrate/data and processed by DBPrepare (ProfanityCheckPreparer) by adding it into a dbinit and/or migration*.properties.");
