@@ -19,6 +19,7 @@ This document outlines the migration process from ICM 7.10 to ICM 11. It include
   - [Remove Obsolete Dependencies](#remove-obsolete-dependencies)
   - [Move DB Prepare Files](#move-db-prepare-files)
   - [Migrate Configuration Resources](#migrate-configuration-resources)
+  - [Create configuration.xml Files](#create-configurationxml-files)
   - [Migrate Version Information](#migrate-version-information)
   - [Add Site Content Preparer](#add-site-content-preparer)
   - [Rename Packages](#rename-packages)
@@ -215,6 +216,12 @@ Moves database initialization and migration properties files (starting with `mig
 Migrator: `MigrateConfigResources`
 
 Updates configuration resources to the ICM 11 format
+
+### Create configuration.xml Files
+
+Migrator: `CreateConfigurationXMLs`
+
+Create cartridge-specific `configuration.xml` files for all properties files in cartridge config directories
 
 ### Migrate Version Information
 
