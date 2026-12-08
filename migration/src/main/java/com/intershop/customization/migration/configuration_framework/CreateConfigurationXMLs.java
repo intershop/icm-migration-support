@@ -70,6 +70,7 @@ public class CreateConfigurationXMLs implements MigrationPreparer
                 Files.walk(cartridgeConfigClusterDir)
                      .filter(Files::isRegularFile)
                      .filter(this::shouldMigrate)
+                     .filter(p -> this.shouldMigrateConfigClusterFile(p, cartridgeConfigClusterDir, context, migrationSubject))
                      .forEach(p -> {
                             // "config/cluster/**/*.properties"
                             configurationXMLBuilder.addLine(null, p.toString());
@@ -173,13 +174,13 @@ public class CreateConfigurationXMLs implements MigrationPreparer
                             if(configPropertiesFileNames.isEmpty())
                             {
                                 // Only one warning for properties files located directly in config directory
-                                LOGGER.warn("Properties files located directly in config directory of cartridge {} will not be processed! See operation log (operations.jsonl) and see 'Concept - Configuration' for cartridge configuration finder and application type properties.", cartridgeName);
+                                LOGGER.warn("Properties files located directly in the config directory of a cartridge are already wired by cartridge core! See operation log (operations.jsonl) and see 'Concept - Configuration' for cartridge configuration finder and application type properties.", cartridgeName);
 
                                 configPropertiesFileNames.add(configPropertiesFileName);
                             }
 
                             // Record each single file that was not processed
-                            context.recordSkipped(migrationSubject, OperationType.CREATE, p, null, "Will not be processed, like all properties files located directly in config directory! See 'Concept - Configuration' for cartridge configuration finder and application type properties.");
+                            context.recordSkipped(migrationSubject, OperationType.CREATE, p, null, "Properties files located directly in the config directory of a cartridge are already wired by cartridge core! See 'Concept - Configuration' for cartridge configuration finder and application type properties.");
                      });
             }
 
@@ -232,5 +233,63 @@ public class CreateConfigurationXMLs implements MigrationPreparer
     private boolean shouldMigrate(Path path)
     {
         return path.getFileName().toString().endsWith(".properties");
+    }
+
+    /** returns false for files that were processed automatically in IS 7.10 but not in ICM 11+ anymore
+     *  and should not be wired in configuration.xml.
+     *  These files need other processing in ICM 11+.
+     *  E.g.:
+     *      localization.properties & {locale}.properties,
+     *      activecurrencies.properties,
+     *      taxdataset.properties,
+     *      profanitycheck/global_badwords-{locale}.properties
+     * @param path containing the file name to be verified
+     */
+    private boolean shouldMigrateConfigClusterFile(Path path, Path cartridgeConfigClusterDir,MigrationContext context, String migrationSubject)
+    {
+        boolean shouldMigrate = true;
+
+        String fileName = path.getFileName().toString();
+        File firstConfigSubDir = path.getName(cartridgeConfigClusterDir.getNameCount()).toFile();
+        String firstConfigSubDirName = null;
+        if (firstConfigSubDir.isDirectory())
+        {
+            firstConfigSubDirName = firstConfigSubDir.getName();
+        }
+
+        // config/cluster/profanitycheck/*.properties or config/cluster/**/global_badwords-*.properties
+        if (firstConfigSubDirName != null && firstConfigSubDirName.equals("profanitycheck")
+            || fileName.startsWith("global_badwords-"))
+        {
+            LOGGER.warn("{} seems to be a profanitycheck badwords file. It is not processed automatically anymore in ICM 11+. It needs to be manually moved to the dbinit/data or dbmigrate/data and processed by DBPrepare (ProfanityCheckPreparer) by adding it into a dbinit and/or migration*.properties.", path);
+            context.recordSkipped(migrationSubject, OperationType.CREATE, path, null, "Seems to be a profanitycheck badwords file. It needs to be manually moved to the dbinit/data or dbmigrate/data and processed by DBPrepare (ProfanityCheckPreparer) by adding it into a dbinit and/or migration*.properties.");
+            shouldMigrate = false;
+        }
+
+        // config/cluster/localization.properties or config/cluster/{locale}.properties
+        if (fileName.equals("localization.properties") || fileName.matches("[a-z]{2}_[A-Z]{2}\\.properties"))
+        {
+            LOGGER.warn("{} seems to be a localization properties file. It is not processed automatically anymore in ICM 11+. It needs to be manually moved to the dbinit/data or dbmigrate/data and processed by DBPrepare (LocaleInformationPreparer) by adding it into a dbinit and/or migration*.properties.", path);
+            context.recordSkipped(migrationSubject, OperationType.CREATE, path, null, "Seems to be a localization properties file. It is not processed automatically anymore in ICM 11+. It needs to be manually moved to the dbinit/data or dbmigrate/data and processed by DBPrepare (LocaleInformationPreparer) by adding it into a dbinit and/or migration*.properties.");
+            shouldMigrate = false;
+        }
+
+        // config/cluster/activecurrencies.properties
+        if (fileName.equals("activecurrencies.properties"))
+        {
+            LOGGER.warn("{} seems to be an activecurrencies properties file. It is not processed automatically anymore in ICM 11+. It needs to be manually moved to the dbinit/data or dbmigrate/data and processed by DBPrepare (PrepareActiveCurrencies) by adding it into a dbinit and/or migration*.properties.", path);
+            context.recordSkipped(migrationSubject, OperationType.CREATE, path, null, "Seems to be an activecurrencies properties file. It is not processed automatically anymore in ICM 11+. It needs to be manually moved to the dbinit/data or dbmigrate/data and processed by DBPrepare (PrepareActiveCurrencies) by adding it into a dbinit and/or migration*.properties.");
+            shouldMigrate = false;
+        }
+
+        // config/cluster/taxdataset.properties
+        if (fileName.equals("taxdataset.properties"))
+        {
+            LOGGER.warn("{} seems to be a taxdataset properties file. It is not processed automatically anymore in ICM 11+. It needs to be manually moved to the dbinit/data or dbmigrate/data and processed by DBPrepare (PrepareTaxDataSet) by adding it into a dbinit and/or migration*.properties.", path);
+            context.recordSkipped(migrationSubject, OperationType.CREATE, path, null, "Seems to be a taxdataset properties file. It is not processed automatically anymore in ICM 11+. It needs to be manually moved to the dbinit/data or dbmigrate/data and processed by DBPrepare (PrepareTaxDataSet) by adding it into a dbinit and/or migration*.properties.");
+            shouldMigrate = false;
+        }
+
+        return shouldMigrate;
     }
 }
