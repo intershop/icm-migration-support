@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.stream.Stream;
 
 import org.slf4j.LoggerFactory;
 
@@ -48,64 +49,66 @@ public class MigrateConfigResources implements MigrationPreparer
             else
             {
                 LOGGER.debug("Processing  files {}.", path);
-                Files.walk(path)
-                     .filter(p -> p.getNameCount() > staticFilesFolder.getNameCount() + 1)
-                     .map(p -> p.subpath(1 + staticFilesFolder.getNameCount(), p.getNameCount()))
-                     .filter(this::shouldMigrate)
-                     .forEach(p -> {
-                         try
-                         {
-                             Path source = path.resolve(p);
-                             if (!source.toFile().isDirectory())
+                try (Stream<Path> files = Files.walk(path))
+                {
+                    files.filter(p -> p.getNameCount() > staticFilesFolder.getNameCount() + 1)
+                         .map(p -> p.subpath(1 + staticFilesFolder.getNameCount(), p.getNameCount()))
+                         .filter(this::shouldMigrate)
+                         .forEach(p -> {
+                             try
                              {
-                                 Path targetFile = sourceMain.resolve(p);
-                                 String targetFileName = targetFile.getFileName().toString();
-
-                                 targetFile.toFile().getParentFile().mkdirs();
-
-                                 String targetType = "";
-                                 // resource files must be cinverted @see CfgResourceConverter
-                                 if ((targetFileName.endsWith(".resource")) && (-1 < targetFileName.lastIndexOf('_')))
+                                 Path source = path.resolve(p);
+                                 if (!source.toFile().isDirectory())
                                  {
-                                     targetType = targetFileName.substring(targetFileName.lastIndexOf('_') + 1,
-                                                     targetFileName.lastIndexOf(".resource"));
-                                 }
-                                 if (!targetType.isEmpty())
-                                 {
-                                     // convert resource file to properties file: targetName: *.resource --> *.properties
-                                     String targetName = targetFile.toFile().getAbsolutePath();
-                                     targetName = targetName.substring(0, targetName.lastIndexOf(".resource")) + ".properties";
-                                     Path target = Paths.get(targetName);
-                                     
-                                     if( convertResourceFile(targetType, source, target))
+                                     Path targetFile = sourceMain.resolve(p);
+                                     String targetFileName = targetFile.getFileName().toString();
+
+                                     targetFile.toFile().getParentFile().mkdirs();
+
+                                     String targetType = "";
+                                     // resource files must be cinverted @see CfgResourceConverter
+                                     if ((targetFileName.endsWith(".resource")) && (-1 < targetFileName.lastIndexOf('_')))
                                      {
-                                        Files.delete(source);
+                                         targetType = targetFileName.substring(targetFileName.lastIndexOf('_') + 1,
+                                                         targetFileName.lastIndexOf(".resource"));
+                                     }
+                                     if (!targetType.isEmpty())
+                                     {
+                                         // convert resource file to properties file: targetName: *.resource --> *.properties
+                                         String targetName = targetFile.toFile().getAbsolutePath();
+                                         targetName = targetName.substring(0, targetName.lastIndexOf(".resource")) + ".properties";
+                                         Path target = Paths.get(targetName);
+                                         
+                                         if( convertResourceFile(targetType, source, target))
+                                         {
+                                            Files.delete(source);
 
-                                        context.recordSuccess(migrationSubject, MODIFY, source, target);
+                                            context.recordSuccess(migrationSubject, MODIFY, source, target);
+                                         }
+                                         else
+                                         {
+                                             context.recordFailure(migrationSubject, MODIFY, source, targetFile,
+                                                     "conversion of resource file failed.");
+                                         }
                                      }
                                      else
                                      {
-                                         context.recordFailure(migrationSubject, MODIFY, source, targetFile,
-                                                 "conversion of resource file failed.");
+                                         // other than resouirce files are just moved to their new location
+                                         context.recordFailure(migrationSubject, MODIFY, source, targetFile, "target Type is unkonwn.");
                                      }
                                  }
-                                 else
-                                 {
-                                     // other than resouirce files are just moved to their new location
-                                     context.recordFailure(migrationSubject, MODIFY, source, targetFile, "target Type is unkonwn.");
-                                 }
                              }
-                         }
-                         catch(Exception e)
-                         {
-                             // Fail the file and carry on. Rethrowing here used to abort the whole migration for a
-                             // single unparseable input, so steps after this one never ran at all. Every other step
-                             // fails the file and continues, the failure is recorded here, and the process exit code
-                             // reports it, so nothing is hidden by continuing.
-                             LOGGER.error("Failed to migrate configuration resource {}.", p, e);
-                             context.recordFailure(migrationSubject, MODIFY, path, p, e.toString());
-                         }
-                     });
+                             catch(Exception e)
+                             {
+                                 // Fail the file and carry on. Rethrowing here used to abort the whole migration for a
+                                 // single unparseable input, so steps after this one never ran at all. Every other step
+                                 // fails the file and continues, the failure is recorded here, and the process exit code
+                                 // reports it, so nothing is hidden by continuing.
+                                 LOGGER.error("Failed to migrate configuration resource {}.", p, e);
+                                 context.recordFailure(migrationSubject, MODIFY, path, p, e.toString());
+                             }
+                         });
+                }
             }
         }
         catch(IOException e)
