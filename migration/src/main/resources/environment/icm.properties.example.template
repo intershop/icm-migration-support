@@ -6,7 +6,7 @@
 # Default project prefix "<rootProject.name in settings.gradle.kts>" used for container names, volumes and network in Docker.
 # Underscores will be replaced with dashes, capital letters with lowercase.
 # rootProject.name = "<rootProject.name in settings.gradle.kts>"  # Cannot be configured here! Needs to be done in settings.gradle.kts (and in your environment.bat/.sh, if you created one).
-#containerProjectPrefix = <rootProject.name in settings.gradle.kts>  # Currently not used! containerProjectPrefix is documented but not used by ICM Docker Plugin. Instead, use rootProject.name in settings.gradle.kts.
+#containerProjectPrefix = <rootProject.name in settings.gradle.kts>  # Cannot be configured here! "containerProjectPrefix" in build.gradle.kts is documented but not used by ICM Docker Plugin. Use rootProject.name in settings.gradle.kts.
 
 # Database connection configuration, used only in case you use your own MS SQL Server (otherwise comment out all lines in this section)
 # In case you use the MS SQL Server database in Docker container <rootProject.name in settings.gradle.kts>-mssql (gradlew startMSSQL), comment out below lines and see next section
