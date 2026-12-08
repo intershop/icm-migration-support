@@ -269,6 +269,14 @@ public class CreateConfigurationXMLs implements MigrationPreparer
             shouldMigrate = false;
         }
 
+        // config/cluster/solrcloud/*
+        if ("solrcloud".equals(firstConfigSubDirName))
+        {
+            LOGGER.warn("Found {}, but config/cluster/solrcloud/ should not exist in ICM 11+. Instead, solr configuration is located at sites/root/1/solrcloud/.", path);
+            context.recordSkipped(migrationSubject, OperationType.CREATE, path, null, "config/cluster/solrcloud/ should not exist in ICM 11+. Instead, solr configuration is located at sites/root/1/solrcloud/.");
+            shouldMigrate = false;
+        }
+
         // config/cluster/localization.properties or config/cluster/{locale}.properties
         if (fileName.equals("localization.properties") || fileName.matches("[a-z]{2}_[A-Z]{2}\\.properties"))
         {
