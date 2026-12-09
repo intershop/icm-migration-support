@@ -93,6 +93,8 @@ public class ConfigurationXMLBuilder {
     
     }
 
+    public static final String WARN_STAGING_SYSTEM_TYPE_NONE_USED = "WARN_STAGING_SYSTEM_TYPE_NONE_USED";
+
     /**
      * Constructor for ConfigurationXMLBuilder.
      * Initializes the cartridge name and clears the (domain specific) and the (not domain related) common lines configuration XML lines 
@@ -111,9 +113,13 @@ public class ConfigurationXMLBuilder {
      * @param domainName - the name of the domain for the configuration, if applicable
      * @param cfgFileName - the name of the configuration file to be added
      * 
+     * @return  list of INFO, WARN and ERROR codes or null. Any of:
+     *    *          "WARN_STAGING_SYSTEM_TYPE_NONE_USED" - the configuration file name contains "none" as placeholder for the staging system type
      */
-    public void addLine(String domainName, String cfgFileName) 
+    public List<String> addLine(String domainName, String cfgFileName) 
     {
+        List<String> returnCodes = null;
+
         // the domain name for the configuration if given or null if configuration is not domain-specific (cluster wide configuration)
         String xmlDomainName = null;
         if (domainName != null && !domainName.isEmpty() )
@@ -167,6 +173,13 @@ public class ConfigurationXMLBuilder {
                         part  = PLACEHOLDER_STAGING_SYSTEM_TYPE;
                         part2 = part;
                         containsPlaceholderStagingSystem = true;
+
+                        // staging system type == "none": returnCode = WARN_STAGING_SYSTEM_TYPE_NONE_USED
+                        if ("none".equals(sys) && (returnCodes == null || !returnCodes.contains(WARN_STAGING_SYSTEM_TYPE_NONE_USED)))
+                        {
+                            if (returnCodes == null) returnCodes = new ArrayList<>(4);
+                            returnCodes.add(WARN_STAGING_SYSTEM_TYPE_NONE_USED);
+                        }
                     }
                 }
                 
@@ -234,6 +247,8 @@ public class ConfigurationXMLBuilder {
         }
 
         lastDomainName = xmlDomainName;
+
+        return returnCodes;
     }
 
     /**

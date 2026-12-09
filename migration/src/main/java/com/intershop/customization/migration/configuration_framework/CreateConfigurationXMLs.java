@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -12,6 +13,7 @@ import org.slf4j.LoggerFactory;
 
 import com.intershop.customization.migration.common.MigrationContext;
 import com.intershop.customization.migration.common.MigrationPreparer;
+import com.intershop.customization.migration.common.MigrationContext.OperationStatus;
 import com.intershop.customization.migration.common.MigrationContext.OperationType;
 import com.intershop.customization.migration.utils.FileUtils;
 
@@ -75,9 +77,9 @@ public class CreateConfigurationXMLs implements MigrationPreparer
                          .filter(p -> this.shouldMigrateConfigClusterFile(p, cartridgeConfigClusterDir, context, migrationSubject))
                          .forEach(p -> {
                                 // "config/cluster/**/*.properties"
-                                configurationXMLBuilder.addLine(null, p.toString());
-
+                                List<String> returnCodes = configurationXMLBuilder.addLine(null, p.toString());
                                 context.recordSuccess(migrationSubject, OperationType.CREATE, p, usedConfigurationXMLFile);
+                                processConfigurationXMLBuilderReturnCodes(returnCodes, p, context, migrationSubject);
                          });
                 }
             }
@@ -107,9 +109,9 @@ public class CreateConfigurationXMLs implements MigrationPreparer
                                 String domainName = p.getName(cartridgeConfigDomainsDir.getNameCount()).toString();
                                 LOGGER.trace("Reading domainName '{}' as {}th of path '{}'", domainName, cartridgeConfigDomainsDir.getNameCount(), p.toString());
                                 // "config/domains/{domainName}/**/*.properties"
-                                configurationXMLBuilder.addLine(domainName, p.toString());
-
+                                List<String> returnCodes = configurationXMLBuilder.addLine(domainName, p.toString());
                                 context.recordSuccess(migrationSubject, OperationType.CREATE, p, usedConfigurationXMLFile);
+                                processConfigurationXMLBuilderReturnCodes(returnCodes, p, context, migrationSubject);
                          });
                 }
             }
@@ -302,5 +304,26 @@ public class CreateConfigurationXMLs implements MigrationPreparer
         }
 
         return shouldMigrate;
+    }
+
+    protected void processConfigurationXMLBuilderReturnCodes(List<String> returnCodes, Path path, MigrationContext context, String migrationSubject) {
+        if (returnCodes != null)
+        {
+            for (String returnCode : returnCodes)
+            {
+                switch (returnCode)
+                {
+                    case ConfigurationXMLBuilder.WARN_STAGING_SYSTEM_TYPE_NONE_USED:
+                        LOGGER.warn("{} contains 'none' as placeholder for ${staging.system.type}. Due to issues with the order of resolving placeholders, rename the file, remove the '_none_' part. (In contrast to this, '_editing_' and '_live_' should remain as is!) The file without the ${staging.system.type} needs to be wired in configuration.xml with lower priority, as is done by default when executing 051_CreateConfigurationXML.yml.", path);
+                        // using recordOperation with OperationStatus.SUCCESS instead of recordWarning to avoid polluting the Migration Summary Report with warnings (WARN log in console already done by above LOGGER.warn) and log only in structured operation log 'build\migration-report\operations.jsonl', like for recordSkipped
+                        context.recordOperation(migrationSubject, OperationType.CREATE, path, null, OperationStatus.SUCCESS, "File contains 'none' as placeholder for ${staging.system.type}. Due to issues with the order of resolving placeholders, rename the file, remove the '_none_' part. (In contrast to this, '_editing_' and '_live_' should remain as is!) The file without the ${staging.system.type} needs to be wired in configuration.xml with lower priority, as is done by default when executing 051_CreateConfigurationXML.yml.");
+                        break;
+                    default:
+                        LOGGER.warn("Unknown return code from ConfigurationXMLBuilder: {}", returnCode);
+                        context.recordWarning(migrationSubject, OperationType.CREATE, path, null, "Unknown return code from ConfigurationXMLBuilder: " + returnCode);
+                        break;
+                }
+            }
+        }
     }
 }
