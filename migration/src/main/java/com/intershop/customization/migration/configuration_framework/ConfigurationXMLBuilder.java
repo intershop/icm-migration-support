@@ -290,13 +290,21 @@ public class ConfigurationXMLBuilder {
         // count xml entries to ensure there are convertes resource files
         resourceCfgEntryCounter++;
 
+        String xmlEncodedFileName =
+                fileName
+                    .replace("&", "&amp;")
+                    .replace("<", "&lt;")
+                    .replace(">", "&gt;")
+                    .replace("\"", "&quot;")
+                    .replace("'", "&apos;");
+
         if (xmlDomainName == null)
         {
             // combine the xml entry
             return new StringBuffer( "\t\t<set")
                 .append(" finder=\"").append(FINDER_CLUSTER_RESOURCE)
                 .append("\" scope=\"").append(SCOPE_CLUSTER)
-                .append("\" resourceName=\"").append(fileName)
+                .append("\" resourceName=\"").append(xmlEncodedFileName)
                 .append("\" priority=\"").append(priority)
                 .append("\" cartridge=\"").append(cartridgeName)
                 .append("\" required=\"").append(required)
@@ -309,7 +317,7 @@ public class ConfigurationXMLBuilder {
                 .append(" finder=\"").append(FINDER_DOMAIN_RESOURCE)
                 .append("\" scope=\"").append(SCOPE_DOMAIN)
                 .append("\" domainName=\"" + xmlDomainName)
-                .append("\" resourceName=\"").append(fileName)
+                .append("\" resourceName=\"").append(xmlEncodedFileName)
                 .append("\" priority=\"").append(priority)
                 .append("\" cartridge=\"").append(cartridgeName)
                 .append("\" required=\"").append(required)
