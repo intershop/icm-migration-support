@@ -154,7 +154,7 @@ intershop.environment.IS_INSTALLATION=IS_INSTALLATION=<rootProject.name in setti
 
 # When setting up staging on a local DEV system: Define the location of the replication-clusters.xml
 # Please make sure the path exists in your appserver (in the Docker container).
-# It contains the container project prefix (/intershop/customizations/<containerProjectPrefix>/cartridges/...), that might be different in Edit and Live!
+# It contains the project prefix (/intershop/customizations/[<additional.container.prefix>-]<rootProject.name>/cartridges/...), that might be different in Edit and Live or contain the additional.container.prefix!
 #intershop.environment.REPLICATION_CLUSTER_CONFIG=intershop.replication.cluster.configuration = /intershop/customizations/<rootProject.name in settings.gradle.kts>/cartridges/<replicationCartridge>/build/resources/main/resources/<replicationCartridge>/replication/replication-clusters.xml
 
 # When setting up staging on a local DEV system: Define URL of Edit to be used by Live.
