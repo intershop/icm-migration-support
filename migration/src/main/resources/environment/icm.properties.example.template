@@ -8,6 +8,7 @@
 # In settings.gradle.kts: rootProject.name = "<rootProject.name in settings.gradle.kts>"  # If commented out in settings.gradle.kts, fallback is the folder name of <project root folder>.
 # In build.gradle.kts: containerProjectPrefix  # It is documented in ICM Docker Plugin, but not used!
 # additional.container.prefix is the only option in icm.properties that really changes the container names in Docker: It is prepended (followed by a dash) to rootProject.name
+# Attention: When using it you have to manually adjust all affected occurrences of "<rootProject.name in settings.gradle.kts>" in this file!
 #additional.container.prefix = edit1-or-live1
 
 # Database connection configuration, used only in case you use your own MS SQL Server (otherwise comment out all lines in this section)

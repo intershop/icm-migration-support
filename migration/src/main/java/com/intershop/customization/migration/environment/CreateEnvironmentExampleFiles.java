@@ -184,7 +184,16 @@ public class CreateEnvironmentExampleFiles implements MigrationPreparer
                 {
                     LOGGER.debug("Found {}", name);
                     this.rootProjectName = getValueFromPropertiesOrKTSFile(dirOrFileInICMProjectRoot, ROOT_PROJECT_NAME);
-                    LOGGER.info("{} read from {}: '{}'", ROOT_PROJECT_NAME, name, this.rootProjectName);
+                    // If rootProject.name is commented out in settings.gradle.kts, fallback is the folder name of <project root folder>.
+                    if (this.rootProjectName == null)
+                    {
+                        this.rootProjectName = resource.getFileName().toString();
+                        LOGGER.warn("{} not found or commented out in {}, fallback is the folder name of <project root folder>: '{}'", ROOT_PROJECT_NAME, name, this.rootProjectName);
+                    }
+                    else
+                    {
+                        LOGGER.info("{} read from {}: '{}'", ROOT_PROJECT_NAME, name, this.rootProjectName);
+                    }
                 }
 
                 if (name.equals(GRADLE_PROPERTIES))
